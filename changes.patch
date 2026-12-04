@@ -1,0 +1,763 @@
+--- a/src/Payments/Gateways/Tonpay/Templates.php
++++ b/src/Payments/Gateways/Tonpay/Templates.php
+@@ -249,7 +249,7 @@
+             'check_status' => '🔄 بررسی وضعیت پرداخت',
+             'send_receipt' => '📤 ارسال رسید پرداخت',
+             'cancel_transaction' => '❌ لغو تراکنش',
+-            'back_main' => '🔙 بازگشت به منوی اصلی',
++            'back_main' => '🏠 منوی اصلی',
+             'cancel_confirm_approve' => '✅ بله، لغو تراکنش (تأیید لغو)',
+             'cancel_confirm_back' => '🔙 بازگشت (تأیید لغو)',
+         ];
+--- a/src/Payments/Settlement/PendingInvoices.php
++++ b/src/Payments/Settlement/PendingInvoices.php
+@@ -353,7 +353,7 @@
+         $kb = json_encode([
+             'inline_keyboard' => [
+                 [rx_payment_button((string) $gatewayKey, 'pending_cancel', ['text' => '♻️ لغو و دریافت فاکتور جدید', 'callback_data' => 'rxpgw_cancel_' . $gatewayKey . '_' . $orderId])],
+-                [rx_payment_button((string) $gatewayKey, 'back_main', ['text' => 'بازگشت ◁', 'callback_data' => 'backuser'])],
++                [rx_payment_button((string) $gatewayKey, 'back_main', ['text' => '🏠 منوی اصلی', 'callback_data' => 'backuser'])],
+             ],
+         ], JSON_UNESCAPED_UNICODE);
+ 
+--- a/src/Telegram/Presentation/AccountLayout.php
++++ b/src/Telegram/Presentation/AccountLayout.php
+@@ -58,7 +58,7 @@
+                 'note' => 'فقط زمانی نمایش داده می‌شود که حداقل یک کیف پول کریپتو فعال باشد.',
+             ],
+             'backuser' => [
+-                'label' => '🏠 بازگشت به منوی اصلی',
++                'label' => '🏠 منوی اصلی',
+                 'textbot' => null,
+                 'condition' => null,
+                 'note' => '',
+--- a/src/Telegram/Keyboard/MainMenu.php
++++ b/src/Telegram/Keyboard/MainMenu.php
+@@ -30,6 +30,14 @@
+             'text_extend' => $datatextbot['text_extend']
+         ];
+         $temp_addtional_key = [];
++        // On the very first /start the user row does not exist yet (it is created later in the webhook stage),
++        // so 'agent' can be '' or missing. Treat that as a normal user ('f'), never as an agent.
++        $rxAgentType = (string)($users['agent'] ?? 'f');
++        if ($rxAgentType === '') {
++            $rxAgentType = 'f';
++        }
++        $rxIsAgent = $rxAgentType !== 'f';
++        $rxAgentRequestOn = (($setting['statusagentrequest'] ?? 'offrequestagent') === 'onrequestagent');
+         $keyboardLayout = json_decode($setting['keyboardmain'], true);
+         $keyboardRows = [];
+         if (is_array($keyboardLayout) && isset($keyboardLayout['keyboard']) && is_array($keyboardLayout['keyboard'])) {
+@@ -125,13 +133,13 @@
+                     $temp_addtional_key[] = ['text' => $rx_lbl_admin, 'callback_data' => "admin"];
+                 }
+             }
+-            if ($users['agent'] != "f") {
++            if ($rxIsAgent) {
+                 $rx_lbl_agent = (string)($datatextbot['textpanelagent'] ?? '');
+                 if (trim($rx_lbl_agent) !== '') {
+                     $temp_addtional_key[] = ['text' => $rx_lbl_agent, 'callback_data' => "agentpanel"];
+                 }
+             }
+-            if ($users['agent'] == "f" && $setting['statusagentrequest'] == "onrequestagent") {
++            if (!$rxIsAgent && $rxAgentRequestOn) {
+                 $rx_lbl_req = (string)($datatextbot['textrequestagent'] ?? '');
+                 if (trim($rx_lbl_req) !== '') {
+                     $temp_addtional_key[] = ['text' => $rx_lbl_req, 'callback_data' => "requestagent"];
+@@ -155,13 +163,13 @@
+                     $temp_addtional_key[] = ['text' => $rx_lbl_admin];
+                 }
+             }
+-            if ($users['agent'] != "f") {
++            if ($rxIsAgent) {
+                 $rx_lbl_agent = (string)($datatextbot['textpanelagent'] ?? '');
+                 if (trim($rx_lbl_agent) !== '') {
+                     $temp_addtional_key[] = ['text' => $rx_lbl_agent];
+                 }
+             }
+-            if ($users['agent'] == "f" && $setting['statusagentrequest'] == "onrequestagent") {
++            if (!$rxIsAgent && $rxAgentRequestOn) {
+                 $rx_lbl_req = (string)($datatextbot['textrequestagent'] ?? '');
+                 if (trim($rx_lbl_req) !== '') {
+                     $temp_addtional_key[] = ['text' => $rx_lbl_req];
+--- a/src/Telegram/Keyboard/LayoutRuntime.php
++++ b/src/Telegram/Keyboard/LayoutRuntime.php
+@@ -255,7 +255,7 @@
+             $users = array();
+             $users = array(
+                 'step' => '',
+-                'agent' => '',
++                'agent' => 'f',
+                 'limit_usertest' => '',
+                 'Processing_value' => '',
+                 'Processing_value_four' => '',
+--- a/src/Telegram/Support/MessageTemplates.php
++++ b/src/Telegram/Support/MessageTemplates.php
+@@ -327,8 +327,8 @@
+         $d['payment_btn_support'] = self::def('msg_btn_payment', 'دکمه: پشتیبانی', "📞 پشتیبانی");
+         $d['payment_btn_pending_list'] = self::def('msg_btn_payment', 'دکمه: تراکنش‌های در انتظار', "⏳ تراکنش‌های در انتظار");
+         $d['payment_btn_cancel_transaction'] = self::def('msg_btn_payment', 'دکمه: لغو تراکنش', "❌ لغو تراکنش");
+-        $d['payment_btn_back_main'] = self::def('msg_btn_payment', 'دکمه: بازگشت به منوی اصلی', "🔙 بازگشت به منوی اصلی");
+-        $d['payment_btn_back'] = self::def('msg_btn_payment', 'دکمه: بازگشت', "🔙 بازگشت");
++        $d['payment_btn_back_main'] = self::def('msg_btn_payment', 'دکمه: بازگشت به منوی اصلی', "🏠 منوی اصلی");
++        $d['payment_btn_back'] = self::def('msg_btn_payment', 'دکمه: بازگشت', "🔙 مرحله قبل");
+         $d['payment_btn_check_status'] = self::def('msg_btn_payment', 'دکمه: بررسی وضعیت پرداخت', "🔄 بررسی وضعیت پرداخت");
+         $d['payment_btn_copy_card'] = self::def('msg_btn_payment', 'دکمه: کپی شماره کارت', "📋 کپی شماره کارت");
+         $d['payment_btn_copy_amount'] = self::def('msg_btn_payment', 'دکمه: کپی مبلغ پرداخت', "📋 کپی مبلغ پرداخت");
+@@ -397,7 +397,7 @@
+         $d['service_select_config_from_list'] = self::def('msg_service_manage', 'انتخاب کانفیگ از لیست', "📌 از لیست زیر یک کانفیگ را انتخاب استفاده نمایید.");
+         $d['service_config_file_fetch_failed_default'] = self::def('msg_service_manage', 'خطای پیش‌فرض دریافت فایل کانفیگ', "خطا در دریافت فایل کانفیگ؛ دوباره تلاش کنید.");
+ 
+-        $d['common_btn_back'] = self::def('msg_btn_common', 'دکمه: بازگشت (ساده)', "بازگشت");
++        $d['common_btn_back'] = self::def('msg_btn_common', 'دکمه: بازگشت (ساده)', "🏠 منوی اصلی");
+         $d['common_btn_prev'] = self::def('msg_btn_common', 'دکمه: قبلی', "◀️ قبلی");
+         $d['common_btn_next'] = self::def('msg_btn_common', 'دکمه: بعدی', "بعدی ▶️");
+         $d['common_btn_close_list'] = self::def('msg_btn_common', 'دکمه: بستن لیست', "❌ بستن لیست");
+@@ -414,7 +414,7 @@
+         $d['service_btn_pay_and_get'] = self::def('msg_btn_service', 'دکمه: پرداخت و دریافت سرویس', "💰 پرداخت و دریافت سرویس");
+         $d['service_btn_discount_code'] = self::def('msg_btn_service', 'دکمه: ثبت کد تخفیف', "🎁 ثبت کد تخفیف");
+         $d['service_btn_renew_current_plan'] = self::def('msg_btn_service', 'دکمه: تمدید پلن فعلی', "♻️ تمدید پلن فعلی");
+-        $d['service_btn_back_prev_menu'] = self::def('msg_btn_service', 'دکمه: بازگشت به منوی قبل', "▶️ بازگشت به منوی قبل");
++        $d['service_btn_back_prev_menu'] = self::def('msg_btn_service', 'دکمه: بازگشت به منوی قبل', "🔙 مرحله قبل");
+         $d['service_btn_buy_subscription'] = self::def('msg_btn_service', 'دکمه: خرید اشتراک', "🛍خرید اشتراک");
+         $d['service_btn_manage'] = self::def('msg_btn_service', 'دکمه: مدیریت سرویس', "🔧 مدیریت سرویس");
+         $d['service_btn_usage_by_server'] = self::def('msg_btn_service', 'دکمه: مصرف به‌تفکیک سرور', "📊 مصرف به‌تفکیک سرور");
+@@ -422,9 +422,9 @@
+         $d['service_btn_get_config'] = self::def('msg_btn_service', 'دکمه: دریافت کانفیگ (جزئیات سرویس)', "🔐 دریافت کانفیگ");
+         $d['service_btn_get_sub_link'] = self::def('msg_btn_service', 'دکمه: دریافت لینک اشتراک', "🔗 دریافت لینک اشتراک");
+         $d['service_btn_delete'] = self::def('msg_btn_service', 'دکمه: حذف سرویس', "❌ حذف سرویس");
+-        $d['service_btn_back_to_info'] = self::def('msg_btn_service', 'دکمه: بازگشت به اطلاعات سرویس', "🏠 بازگشت به اطلاعات سرویس");
++        $d['service_btn_back_to_info'] = self::def('msg_btn_service', 'دکمه: بازگشت به اطلاعات سرویس', "🔙 بازگشت به اطلاعات سرویس");
+         $d['service_btn_pick_current'] = self::def('msg_btn_service', 'دکمه: انتخاب سرویس فعلی', "📍 انتخاب سرویس فعلی");
+-        $d['service_btn_stock_back_to_list'] = self::def('msg_btn_service', 'دکمه انبار: بازگشت به لیست سرویس‌ها', "🏠 بازگشت به لیست سرویس ها");
++        $d['service_btn_stock_back_to_list'] = self::def('msg_btn_service', 'دکمه انبار: بازگشت به لیست سرویس‌ها', "🔙 بازگشت به لیست سرویس‌ها");
+         $d['service_btn_stock_extend'] = self::def('msg_btn_service', 'دکمه انبار: تمدید سرویس', "🔄 تمدید سرویس");
+         $d['service_btn_stock_refund'] = self::def('msg_btn_service', 'دکمه انبار: بازگشت وجه', "💎 بازگشت وجه");
+         $d['service_btn_stock_get_config'] = self::def('msg_btn_service', 'دکمه انبار: دریافت کانفیگ', "📥 دریافت کانفیگ");
+--- a/src/Telegram/Handlers/PurchaseSelection.php
++++ b/src/Telegram/Handlers/PurchaseSelection.php
+@@ -68,6 +68,11 @@
+             } else {
+                 \Faoxima\Telegram\Conversation\ConversationData::rx_write_conversation_data($from_id, $user, 'clear', "name_panel", $location);
+             }
++            if ($statusnote) {
++                // 'save' keeps the previous purchase's data: drop the values that only belong to the previous run
++                \Faoxima\Telegram\Conversation\ConversationData::rx_write_conversation_data($from_id, $user, 'save', "monthproduct", null);
++                \Faoxima\Telegram\Conversation\ConversationData::rx_write_conversation_data($from_id, $user, 'save', "list_cb", null);
++            }
+             $productCountParams = [
+                 ':location' => $location,
+                 ':agent' => $user['agent']
+@@ -95,7 +100,7 @@
+             if (!\Faoxima\Services\Panels\PanelFeatures::panel_feature_enabled($location, 'categorytime')) {
+                 if (\Faoxima\Services\Panels\PanelFeatures::panel_feature_enabled($location, 'categorygeneral') && (!is_callable([\Faoxima\Orders\Catalog\Categories::class, 'nmHasSellableCategories']) || \Faoxima\Orders\Catalog\Categories::nmHasSellableCategories($pdo, $location, $user['agent']))) {
+                     $marzban_list_get = \Faoxima\Core\Database\Db::select("marzban_panel", "*", "name_panel", $location, "select");
+-                    Editmessagetext($from_id, $message_id, \Faoxima\Telegram\Support\MessageTemplates::get('service_select_category'), \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::KeyboardCategory($location, $user['agent'], "buybacktow"));
++                    Editmessagetext($from_id, $message_id, \Faoxima\Telegram\Support\MessageTemplates::get('service_select_category'), \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::KeyboardCategory($location, $user['agent'], \Faoxima\Telegram\Navigation\BuyBack::locationStep($pdo, (bool)$statusnote)));
+                 } else {
+                     $query = "SELECT * FROM product WHERE (FIND_IN_SET(:location, Location) > 0 OR Location = '/all') AND (FIND_IN_SET(:agent, REPLACE(agent, ' ', '')) > 0 OR agent IN ('all', 'allusers'))";
+                     $queryParams = [
+@@ -113,11 +118,9 @@
+                     } else {
+                         $statuscustom = false;
+                     }
+-                    if (isset($userdate['nameconfig'])) {
+-                        $back = "buybacktow";
+-                    } else {
+-                        $back = "buyback";
+-                    }
++                    // back goes to the location list (it used to depend on a possibly stale $userdate and could jump to step 1)
++                    $back = \Faoxima\Telegram\Navigation\BuyBack::locationStep($pdo, (bool)$statusnote);
++                    \Faoxima\Telegram\Navigation\BuyBack::rememberList($from_id, $user, \Faoxima\Telegram\Navigation\BuyBack::panelStep($pdo, $marzban_list_get));
+                     $textproduct = \Faoxima\Telegram\Support\Texts::faoxima_render_text($textbotlang['users']['sell']['Service-select-no-category'], [
+                         'panel' => $marzban_list_get['name_panel'],
+                     ]);
+@@ -135,7 +138,7 @@
+                 $statuscustomvolume = json_decode($marzban_list_get['customvolume'], true)[$user['agent']];
+                 if ($statuscustomvolume == "1" && $marzban_list_get['type'] != "Manualsale")
+                     $statuscustom = true;
+-                $monthkeyboard = \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::keyboardTimeCategory($marzban_list_get['name_panel'], $user['agent'], "productmonth_", "buybacktow", $statuscustom, false);
++                $monthkeyboard = \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::keyboardTimeCategory($marzban_list_get['name_panel'], $user['agent'], "productmonth_", \Faoxima\Telegram\Navigation\BuyBack::locationStep($pdo, (bool)$statusnote), $statuscustom, false);
+                 Editmessagetext($from_id, $message_id, $textbotlang['Admin']['month']['title'], $monthkeyboard);
+             }
+             break;
+@@ -183,7 +186,9 @@
+                 'category' => $categorynames,
+                 'panel' => $marzban_list_get['name_panel'],
+             ]);
+-            Editmessagetext($from_id, $message_id, $textproduct, \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::KeyboardProduct($marzban_list_get['name_panel'], $query, $user['pricediscount'], $datakeyboard, $statuscustom, "backuser", null, "customsellvolume", $user['agent'], $queryParams, true));
++            $__rxBackToCategories = \Faoxima\Telegram\Navigation\BuyBack::categoryStep($pdo, $marzban_list_get, $userdate);
++            \Faoxima\Telegram\Navigation\BuyBack::rememberList($from_id, $user, 'categorynames_' . $categoryId);
++            Editmessagetext($from_id, $message_id, $textproduct, \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::KeyboardProduct($marzban_list_get['name_panel'], $query, $user['pricediscount'], $datakeyboard, $statuscustom, $__rxBackToCategories, null, "customsellvolume", $user['agent'], $queryParams, true));
+             break;
+         case 'purchase_month':
+             $monthenumber = $dataget[1];
+@@ -192,14 +197,7 @@
+             if (\Faoxima\Services\Panels\PanelFeatures::panel_feature_enabled($userdate['name_panel'], 'categorygeneral') && (!is_callable([\Faoxima\Orders\Catalog\Categories::class, 'nmHasSellableCategories']) || \Faoxima\Orders\Catalog\Categories::nmHasSellableCategories($pdo, $userdate['name_panel'], $user['agent']))) {
+                 \Faoxima\Telegram\Conversation\ConversationData::rx_write_conversation_data($from_id, $user, "save", "monthproduct", $monthenumber);
+                 $marzban_list_get = \Faoxima\Core\Database\Db::select("marzban_panel", "*", "name_panel", $userdate['name_panel'], "select");
+-                $stmt = $pdo->prepare("SELECT * FROM marzban_panel  WHERE status = 'active'");
+-                $stmt->execute();
+-                $count_panel = $stmt->rowCount();
+-                if ($count_panel == 1) {
+-                    $back = "buybacktow";
+-                } else {
+-                    $back = "location_{$marzban_list_get['code_panel']}";
+-                }
++                $back = \Faoxima\Telegram\Navigation\BuyBack::panelStep($pdo, $marzban_list_get);
+                 Editmessagetext($from_id, $message_id, \Faoxima\Telegram\Support\MessageTemplates::get('service_select_category'), \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::KeyboardCategory($marzban_list_get['name_panel'], $user['agent'], $back));
+             } else {
+                 $query = "SELECT * FROM product WHERE (FIND_IN_SET(:location, Location) > 0 OR Location = '/all') AND Service_time = :service_time AND (FIND_IN_SET(:agent, REPLACE(agent, ' ', '')) > 0 OR agent IN ('all', 'allusers'))";
+@@ -223,7 +221,9 @@
+                 $textproduct = \Faoxima\Telegram\Support\Texts::faoxima_render_text($textbotlang['users']['sell']['Service-select-first-no-category'], [
+                     'panel' => $marzban_list_get['name_panel'],
+                 ]);
+-                Editmessagetext($from_id, $message_id, $textproduct, \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::KeyboardProduct($marzban_list_get['name_panel'], $query, $user['pricediscount'], $datakeyboard, $statuscustom, "backuser", null, "customsellvolume", $user['agent'], $queryParams, true));
++                $__rxBackToMonths = \Faoxima\Telegram\Navigation\BuyBack::panelStep($pdo, $marzban_list_get);
++                \Faoxima\Telegram\Navigation\BuyBack::rememberList($from_id, $user, 'productmonth_' . $monthenumber);
++                Editmessagetext($from_id, $message_id, $textproduct, \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::KeyboardProduct($marzban_list_get['name_panel'], $query, $user['pricediscount'], $datakeyboard, $statuscustom, $__rxBackToMonths, null, "customsellvolume", $user['agent'], $queryParams, true));
+             }
+             break;
+         case 'purchase_custom':
+@@ -236,7 +236,7 @@
+             $maxvolume = json_decode($marzban_list_get['maxvolume'], true);
+             $maxvolume = $maxvolume[$user['agent']];
+             $textcustom = \Faoxima\Telegram\Support\MessageTemplates::get('service_custom_volume_prompt', ['price' => \Faoxima\Core\Support\Formatting::rxFormatToman($custompricevalue), 'min' => $mainvolume, 'max' => $maxvolume]);
+-            sendmessage($from_id, $textcustom, $backuser, 'html');
++            sendmessage($from_id, $textcustom, \Faoxima\Telegram\Navigation\BuyBack::retarget($backuser, $userdate['list_cb'] ?? null, (string)($textbotlang['users']['backmenu'] ?? '')), 'html');
+             deletemessage($from_id, $message_id);
+             \Faoxima\Telegram\Navigation\Steps::step('gettimecustomvol', $from_id);
+             break;
+@@ -304,7 +304,7 @@
+                 \Faoxima\Telegram\Navigation\Steps::step('endstepuser', $from_id);
+                 deletemessage($from_id, $message_id);
+             }
+-            $_rx_selectusername_kb = (\Faoxima\Telegram\Support\FeatureFunctionsHelpers::rxPurchaseUsernameUsesRandomSuffix($marzban_list_get['MethodUsername'])) ? $usernamePromptKb : $backuser;
++            $_rx_selectusername_kb = (\Faoxima\Telegram\Support\FeatureFunctionsHelpers::rxPurchaseUsernameUsesRandomSuffix($marzban_list_get['MethodUsername'])) ? $usernamePromptKb : \Faoxima\Telegram\Navigation\BuyBack::retarget($backuser, $userdate['list_cb'] ?? null, (string)($textbotlang['users']['backmenu'] ?? ''));
+             sendmessage($from_id, $textbotlang['users']['selectusername'], $_rx_selectusername_kb, 'html');
+             break;
+         case 'purchase_product':
+@@ -483,6 +483,7 @@
+             }
+             $__discEligibleBuy = \Faoxima\Orders\Discounts\DiscountRules::hasEligible($pdo, 'buy', (string)($info_product['code_product'] ?? ''), (string)($marzban_list_get['code_panel'] ?? ''), (string)($info_product['category'] ?? ''), $user);
+             $__paymentKeyboard = $__discEligibleBuy ? $payment : $paymentom;
++            $__paymentKeyboard = \Faoxima\Telegram\Navigation\BuyBack::retarget($__paymentKeyboard, $userdate['list_cb'] ?? null, (string)($textbotlang['users']['backmenu'] ?? ''));
+             if ($user['step'] != "getvolumecustomuser" && !in_array($marzban_list_get['MethodUsername'], ["نام کاربری دلخواه", "نام کاربری دلخواه + عدد رندوم", "متن دلخواه کاربر + رندوم"])) {
+                 Editmessagetext($from_id, $message_id, $textin, $__paymentKeyboard);
+             } else {
+--- a/src/Telegram/Handlers/PurchaseStart.php
++++ b/src/Telegram/Handlers/PurchaseStart.php
+@@ -141,12 +141,8 @@
+                     }
+                     if (\Faoxima\Services\Panels\PanelFeatures::panel_feature_enabled($location, 'categorygeneral') && (!is_callable([\Faoxima\Orders\Catalog\Categories::class, 'nmHasSellableCategories']) || \Faoxima\Orders\Catalog\Categories::nmHasSellableCategories($pdo, $location, $user['agent']))) {
+                         $marzban_list_get = \Faoxima\Core\Database\Db::select("marzban_panel", "*", "name_panel", $location, "select");
+-                        if ($setting['statusnamecustom'] == 'onnamecustom') {
+-                            $backuser = "buyback";
+-                        } else {
+-                            $backuser = "backuser";
+-                        }
+-                        if ($datain == "buy") {
++                        $backuser = $statusnote ? "buyback" : "backuser";
++                        if ($datain == "buy" || $datain == "buybacktow") {
+                             Editmessagetext($from_id, $message_id, \Faoxima\Telegram\Support\MessageTemplates::get('service_select_category'), \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::KeyboardCategory($location, $user['agent'], $backuser));
+                         } else {
+                             sendmessage($from_id, \Faoxima\Telegram\Support\MessageTemplates::get('service_select_category'), \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::KeyboardCategory($location, $user['agent'], $backuser), 'HTML');
+@@ -172,10 +168,12 @@
+                         $textproduct = \Faoxima\Telegram\Support\Texts::faoxima_render_text($textbotlang['users']['sell']['Service-select-first-no-category'], [
+                             'panel' => $marzban_list_get['name_panel'],
+                         ]);
+-                        if ($datain == "buy") {
+-                            Editmessagetext($from_id, $message_id, $textproduct, \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::KeyboardProduct($marzban_list_get['name_panel'], $query, $user['pricediscount'], $datakeyboard, $statuscustom, "backuser", null, "customsellvolume", $user['agent'], $queryParams, true));
+-                        } else {
+-                            sendmessage($from_id, $textproduct, \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::KeyboardProduct($marzban_list_get['name_panel'], $query, $user['pricediscount'], $datakeyboard, $statuscustom, "backuser", null, "customsellvolume", $user['agent'], $queryParams, true), 'HTML');
++                        $__rxSingleBack = $statusnote ? "buyback" : "backuser";
++                        \Faoxima\Telegram\Navigation\BuyBack::rememberList($from_id, $user, 'buybacktow');
++                        if ($datain == "buy" || $datain == "buybacktow") {
++                            Editmessagetext($from_id, $message_id, $textproduct, \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::KeyboardProduct($marzban_list_get['name_panel'], $query, $user['pricediscount'], $datakeyboard, $statuscustom, $__rxSingleBack, null, "customsellvolume", $user['agent'], $queryParams, true));
++                        } else {
++                            sendmessage($from_id, $textproduct, \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::KeyboardProduct($marzban_list_get['name_panel'], $query, $user['pricediscount'], $datakeyboard, $statuscustom, $__rxSingleBack, null, "customsellvolume", $user['agent'], $queryParams, true), 'HTML');
+                         }
+                     }
+                 } else {
+--- a/src/Telegram/Handlers/RenewalSelection.php
++++ b/src/Telegram/Handlers/RenewalSelection.php
+@@ -335,7 +335,8 @@
+                 'inline_keyboard' => [
+                     $__extendConfirmRow,
+                     [
+-                        ['text' => $textbotlang['users']['backbtn'], 'callback_data' => "backuser"]
++                        // back to the renewal plan list of this service (it used to jump to the main menu)
++                        ['text' => $textbotlang['users']['backmenu'] ?? $textbotlang['users']['backbtn'], 'callback_data' => "extend_" . $nameloc['id_invoice']]
+                     ]
+                 ]
+             ]);
+@@ -356,7 +357,7 @@
+                 $keyboardextend = json_encode([
+                     'inline_keyboard' => [
+                         [
+-                            ['text' => $textbotlang['users']['backbtn'], 'callback_data' => "backuser"]
++                            ['text' => $textbotlang['users']['backmenu'] ?? $textbotlang['users']['backbtn'], 'callback_data' => "extend_" . $nameloc['id_invoice']]
+                         ]
+                     ]
+                 ]);
+--- a/src/Telegram/Routing/AccountRoutes.php
++++ b/src/Telegram/Routing/AccountRoutes.php
+@@ -8,7 +8,7 @@
+     {
+         return match (true) {
+             (bool) ($text == "version") => 'version',
+-            (bool) ($text == $textbotlang['users']['backbtn'] || $datain == "backuser" || $datain == "admin_back") => 'back',
++            (bool) ($text == $textbotlang['users']['backbtn'] || in_array($text, ['🏠 بازگشت به منوی اصلی', '🔙 بازگشت به منوی اصلی', 'بازگشت به منوی اصلی'], true) || $datain == "backuser" || $datain == "admin_back") => 'back',
+             (bool) ($user['step'] == 'get_number' && in_array($from_id, $admin_ids)) => 'admin_phone',
+             (bool) ($user['step'] == 'get_number' && !in_array($from_id, $admin_ids)) => 'phone',
+             (bool) (($text !== '' && $text == $datatextbot['text_Purchased_services']) || $datain == "backorder" || $datain == "myservicesbtn" || $datain == "next_page" || $datain == "previous_page" || $text == "/services") => 'services',
+--- a/text.json
++++ b/text.json
+@@ -3,8 +3,8 @@
+         "users": {
+             "Rules": "✅ قوانین تایید شد از الان می توانید از خدمات ربات استفاده نمایید.",
+             "back": "به صفحه اصلی بازگشتید!",
+-            "backbtn": "🏠 بازگشت به منوی اصلی",
+-            "backmenu": "🏠 بازگشت به منوی قبل",
++            "backbtn": "🏠 منوی اصلی",
++            "backmenu": "🔙 مرحله قبل",
+             "time-Service": "⏳ زمان اشتراک",
+             "listusers": "📌 یکی از روش های زیر را برای نمایش کاربران ارسال کنید.",
+             "Volume-Service": "🌐 حجم سرویس",
+@@ -102,9 +102,9 @@
+                 "errorusertest": "❌ امکان بازگشت وجه برای اکانت تست وجود ندارد.",
+                 "getlinksub": "🔗  دریافت لینک اشتراک",
+                 "linksub": "🔗 لینک اشتراک",
+-                "backlist": "🏠 بازگشت به لیست سرویس ها",
+-                "backservice": "🏠 بازگشت به مشخصات سرویس",
+-                "backinfo": "↪️ بازگشت",
++                "backlist": "🔙 بازگشت به لیست سرویس‌ها",
++                "backservice": "🔙 بازگشت به مشخصات سرویس",
++                "backinfo": "🔙 مرحله قبل",
+                 "Invalidusername": "❌ نام کاربری نامعتبر است.\n🔄 مجددا نام کاربری خود را ارسال کنید",
+                 "config": "🔰 دریافت کانفیگ",
+                 "removeservice": "❌ بازگشت وجه",
+--- a/botapi.php
++++ b/botapi.php
+@@ -151,12 +151,21 @@
+     $rxNoNetworkRetry = !empty($datas['_rx_no_network_retry']);
+     unset($datas['_rx_no_network_retry']);
+ 
++    if (strtolower((string) $method) === 'answercallbackquery' && !empty($datas['show_alert'])
++        && !(defined('RX_EDIT_IN_PLACE') && !RX_EDIT_IN_PLACE)) {
++        $datas['show_alert'] = false; // short message at the top of the chat instead of a modal popup
++    }
++
+     if (strtolower((string) $method) === 'setwebhook') {
+         $datas['secret_token'] = FaoximaWebhookAuth::secret((string) $token, $token === $APIKEY);
+     }
+ 
+     if (isset($datas['message_thread_id']) && intval($datas['message_thread_id']) <= 0) {
+         unset($datas['message_thread_id']);
++    }
++
++    if (function_exists('rx_cb_track')) {
++        rx_cb_track($method, $datas);
+     }
+ 
+ 
+@@ -439,6 +448,9 @@
+         $datas = is_array($request['datas']) ? $request['datas'] : [];
+         $token = $request['token'] ?? $APIKEY;
+         $rxTransportScopes[] = (string) $token;
++        if (function_exists('rx_cb_track')) {
++            rx_cb_track($method, $datas);
++        }
+         $url = "https://api.telegram.org/bot" . $token . "/" . $method;
+ 
+         $preparedPayload = prepareTelegramRequestPayload($datas);
+@@ -1749,6 +1761,11 @@
+                 $rxColorDefaults = false;
+                 $rxColorKey = rx_button_color_key($btn, $rxColorDefaults);
+                 unset($btn['_rxkeep'], $btn['_rxap'], $btn['_rxck'], $btn['_rxsk'], $btn['_rxcolor'], $btn['_rxcron']);
++                if (function_exists('rx_is_back_button') && rx_is_back_button($btn)) {
++                    $rxBackItem = $rxColorKey !== null ? ($_rx_kb_list_styles['items'][$rxColorKey] ?? null) : null;
++                    $btn['style'] = in_array($rxBackItem, ['none', 'primary', 'success', 'danger'], true) ? $rxBackItem : 'danger';
++                    continue;
++                }
+                 if ($rxAp) { unset($btn['style']); continue; }
+                 if ($rxPlainAdmin && !$rxKeep && !$rxIsUserKb) { unset($btn['style']); continue; }
+                 $rxItemStyle = $rxColorKey !== null ? ($_rx_kb_list_styles['items'][$rxColorKey] ?? null) : null;
+@@ -2804,6 +2821,45 @@
+     }
+ }
+ 
++if (!function_exists('rx_is_back_button')) {
++    /**
++     * True when the button is a navigation "back" / cancel / close button (back to previous step / main menu / list).
++     * Refund buttons ("بازگشت وجه") are NOT navigation and are excluded.
++     * Used so every back button is red (style "danger") by default, whatever builder created it.
++     */
++    function rx_is_back_button(array $btn): bool {
++        $cb = isset($btn['callback_data']) ? (string)$btn['callback_data'] : '';
++        if ($cb !== '') {
++            static $rxBackCb = [
++                'backuser' => 1, 'backorder' => 1, 'backmenu' => 1, 'adm_backmenu' => 1,
++                'buyback' => 1, 'buybacktow' => 1, 'backproduct' => 1, 'backproductadmin' => 1,
++                'backadmin' => 1, 'admin_back' => 1, 'adm_hub_main' => 1, 'contact_back' => 1,
++                'nav_back' => 1, 'confirm_back' => 1, 'pay_back' => 1, 'invoice_back' => 1,
++                'backlistuser' => 1, 'backinfo' => 1, 'backlist' => 1, 'backservice' => 1,
++            ];
++            if (isset($rxBackCb[$cb])) return true;
++            if (preg_match('/(^back_)|(_back(menu)?(_|$))/i', $cb)) return true;
++            // cancel / close buttons (tk_cancel, rcc_cancel, sbvcancel_, crypto_cancel_, close_stat, colselist, ticketclose_ ...)
++            if (preg_match('/(cancel|close|colselist)/i', $cb)) return true;
++        }
++        $t = isset($btn['text']) ? trim((string)$btn['text']) : '';
++        if ($t === '') return false;
++        if (mb_strpos($t, 'بازگشت وجه') !== false || mb_strpos($t, 'برگشت وجه') !== false) return false;
++        foreach (['بازگشت', 'برگشت', 'مرحله قبل', 'منوی قبل', 'منو قبل', 'منوی اصلی', 'منو اصلی', 'منوی مدیریت'] as $kw) {
++            if (mb_strpos($t, $kw) !== false) return true;
++        }
++        // cancel / close / dismiss labels. "confirm"-style buttons and exports are not cancel buttons.
++        if (mb_strpos($t, 'خروجی') !== false || mb_strpos($t, 'تایید') !== false || mb_strpos($t, 'تأیید') !== false
++            || mb_strpos($t, '✅') === 0) {
++            return false;
++        }
++        foreach (['انصراف', 'لغو', 'بستن', 'بسته شود', '☓', '✖'] as $kw) {
++            if (mb_strpos($t, $kw) !== false) return true;
++        }
++        return false;
++    }
++}
++
+ if (!function_exists('rx_kb_guess_style_from_text')) {
+     /**
+      * Smart heuristic that picks a button style by inspecting the button's
+@@ -2837,6 +2893,10 @@
+         $t = trim($text);
+         if ($t === '') return null;
+ 
++        // Back buttons are always red; check this before the keyword rules so that e.g.
++        // "بازگشت به لیست خرید" is not turned green by the word "خرید".
++        if (function_exists('rx_is_back_button') && rx_is_back_button(['text' => $t])) return 'danger';
++
+         static $rules = null;
+         if ($rules === null) {
+             $rules = [
+@@ -2989,8 +3049,206 @@
+     return [$text, applyPremiumEmojiToKeyboard($keyboard)];
+ }
+ 
++
++if (!function_exists('rx_cb_ctx')) {
++    /** Current update as a private-chat callback_query: ['id','chat','msg'] or null. */
++    function rx_cb_ctx(): ?array
++    {
++        global $update;
++        if (!is_array($update) || empty($update['callback_query']['id'])) {
++            return null;
++        }
++        $cq = $update['callback_query'];
++        $m = $cq['message'] ?? null;
++        if (!is_array($m) || empty($m['message_id']) || !isset($m['chat']['id'])) {
++            return null;
++        }
++        if (($m['chat']['type'] ?? 'private') !== 'private') {
++            return null;
++        }
++        return ['id' => (string) $cq['id'], 'chat' => (string) $m['chat']['id'], 'msg' => (int) $m['message_id']];
++    }
++}
++
++if (!function_exists('rx_cb_defer_delete')) {
++    function rx_cb_defer_delete($chat_id, $message_id): bool
++    {
++        if (defined('RX_EDIT_IN_PLACE') && !RX_EDIT_IN_PLACE) {
++            return false;
++        }
++        $ctx = rx_cb_ctx();
++        if ($ctx === null || (string) $chat_id !== $ctx['chat'] || (int) $message_id !== $ctx['msg']) {
++            return false;
++        }
++        if (!isset($GLOBALS['rx_cb_state']) || !is_array($GLOBALS['rx_cb_state'])) {
++            $GLOBALS['rx_cb_state'] = ['handled' => false, 'answered' => false];
++        }
++        $st =& $GLOBALS['rx_cb_state'];
++        if (!empty($st['handled']) || !empty($st['pending_delete']) || !empty($st['flushing'])) {
++            return false;
++        }
++        $st['pending_delete'] = true;
++        static $registered = false;
++        if (!$registered) {
++            $registered = true;
++            register_shutdown_function('rx_cb_flush_delete');
++        }
++        return true;
++    }
++}
++
++if (!function_exists('rx_cb_flush_delete')) {
++    function rx_cb_flush_delete(): void
++    {
++        if (empty($GLOBALS['rx_cb_state']['pending_delete'])) {
++            return;
++        }
++        $GLOBALS['rx_cb_state']['pending_delete'] = false;
++        $ctx = rx_cb_ctx();
++        if ($ctx === null) {
++            return;
++        }
++        $GLOBALS['rx_cb_state']['flushing'] = true;
++        try {
++            deletemessage($ctx['chat'], $ctx['msg']);
++        } catch (\Throwable $e) {
++        }
++        $GLOBALS['rx_cb_state']['flushing'] = false;
++        $GLOBALS['rx_cb_state']['handled'] = true;
++    }
++}
++
++if (!function_exists('rx_cb_track')) {
++    /**
++     * Remember what already happened to the user's screen during this callback request, so that
++     * only the FIRST reply replaces the screen and later ones are sent as normal new messages.
++     */
++    function rx_cb_track($method, $datas): void
++    {
++        $ctx = rx_cb_ctx();
++        if ($ctx === null) {
++            return;
++        }
++        if (!isset($GLOBALS['rx_cb_state']) || !is_array($GLOBALS['rx_cb_state'])) {
++            $GLOBALS['rx_cb_state'] = ['handled' => false, 'answered' => false];
++        }
++        $m = strtolower((string) $method);
++        if ($m === 'answercallbackquery') {
++            $GLOBALS['rx_cb_state']['answered'] = true;
++            return;
++        }
++        if (!is_array($datas) || (string) ($datas['chat_id'] ?? '') !== $ctx['chat']) {
++            return;
++        }
++        if (in_array($m, ['editmessagetext', 'editmessagecaption', 'editmessagemedia', 'editmessagereplymarkup', 'deletemessage'], true)) {
++            if ((int) ($datas['message_id'] ?? 0) === $ctx['msg']) {
++                $GLOBALS['rx_cb_state']['handled'] = true;
++            }
++            return;
++        }
++        if (in_array($m, ['sendmessage', 'sendphoto', 'senddocument', 'sendvideo', 'sendanimation', 'sendvoice', 'sendaudio', 'sendmediagroup', 'sendsticker'], true)) {
++            if (!empty($GLOBALS['rx_cb_state']['pending_delete'])) {
++                rx_cb_flush_delete(); // keep the original order: delete first, then send
++            }
++            $GLOBALS['rx_cb_state']['handled'] = true;
++        }
++    }
++}
++
++if (!function_exists('rx_cb_is_alert_text')) {
++    /** Error / warning / alert style message (starts with a warning marker or the words error/warning). */
++    function rx_cb_is_alert_text(string $plain): bool
++    {
++        return (bool) preg_match('/^\s*(?:[❌⚠🚫⛔❗❕‼🛑📛]\x{FE0F}?|خطا|اخطار|هشدار)/u', $plain);
++    }
++}
++
++if (!function_exists('rx_cb_smart_reply')) {
++    /**
++     * Inside a button press (callback_query):
++     *  - short error / warning texts are shown as the small Telegram toast at the top of the chat;
++     *  - any other reply edits the current message instead of sending a new one (no chat clutter).
++     * Returns the API-like result when it handled the reply, or null to let sendmessage() send normally.
++     * Disable with define('RX_EDIT_IN_PLACE', false) in config.php.
++     */
++    function rx_cb_smart_reply($chat_id, $text, $keyboard, $parse_mode)
++    {
++        if (defined('RX_EDIT_IN_PLACE') && !RX_EDIT_IN_PLACE) {
++            return null;
++        }
++        $ctx = rx_cb_ctx();
++        if ($ctx === null || (string) $chat_id !== $ctx['chat'] || !is_string($text) || trim($text) === '') {
++            return null;
++        }
++        if (!isset($GLOBALS['rx_cb_state']) || !is_array($GLOBALS['rx_cb_state'])) {
++            $GLOBALS['rx_cb_state'] = ['handled' => false, 'answered' => false];
++        }
++        $kb = null;
++        if (is_array($keyboard)) {
++            $kb = $keyboard;
++        } elseif (is_string($keyboard) && $keyboard !== '') {
++            $kb = json_decode($keyboard, true);
++        }
++        $hasInline = false;
++        if (is_array($kb)) {
++            if (!isset($kb['inline_keyboard'])) {
++                return null; // reply keyboard / remove_keyboard / force_reply cannot be applied by editing
++            }
++            $hasInline = true;
++        } elseif ($keyboard !== null && $keyboard !== '' && $keyboard !== false) {
++            return null;
++        }
++
++        $plain = trim(html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
++        $isAlert = rx_cb_is_alert_text($plain);
++        if ($isAlert) {
++            if (empty($GLOBALS['rx_cb_state']['answered']) && mb_strlen($plain) <= 190) {
++                $toast = telegram('answerCallbackQuery', [
++                    'callback_query_id' => $ctx['id'],
++                    'text' => $plain,
++                    'show_alert' => false,
++                    'cache_time' => 0,
++                ]);
++                if (is_array($toast) && !empty($toast['ok'])) {
++                    $GLOBALS['rx_cb_state']['pending_delete'] = false;
++                    return ['ok' => true, 'result' => [], '_rx_toast' => true];
++                }
++            }
++            if (!$hasInline) {
++                return null; // cannot show it as a toast: keep the old behaviour (a normal message)
++            }
++        }
++        if (!empty($GLOBALS['rx_cb_state']['handled'])) {
++            return null;
++        }
++        $rxHadPendingDelete = !empty($GLOBALS['rx_cb_state']['pending_delete']);
++        $GLOBALS['rx_cb_state']['pending_delete'] = false;
++        $rxEdit = Editmessagetext($chat_id, $ctx['msg'], $text, $keyboard, $parse_mode ?: 'HTML');
++        if (is_array($rxEdit) && !empty($rxEdit['ok'])) {
++            return $rxEdit;
++        }
++        if (is_array($rxEdit) && stripos((string) ($rxEdit['description'] ?? ''), 'not modified') !== false) {
++            return ['ok' => true, 'result' => ['message_id' => $ctx['msg']]]; // same content is already on screen
++        }
++        if (is_array($rxEdit) && isset($rxEdit['ok']) && $rxEdit['ok'] === false) {
++            if ($rxHadPendingDelete) {
++                $GLOBALS['rx_cb_state']['handled'] = false;
++                $GLOBALS['rx_cb_state']['pending_delete'] = true;
++            }
++            return null; // edit was rejected: fall back to sending a normal message
++        }
++        return $rxEdit;
++    }
++}
++
+ function sendmessage($chat_id,$text,$keyboard,$parse_mode,$bot_token = null){
+     if(intval($chat_id) == 0)return ['ok' => false];
++    if ($bot_token === null && function_exists('rx_cb_smart_reply')) {
++        $rxSmart = rx_cb_smart_reply($chat_id, $text, $keyboard, $parse_mode);
++        if ($rxSmart !== null) {
++            return $rxSmart;
++        }
++    }
+     [$text, $keyboard] = rxPrepareTelegramTextAndKeyboard($chat_id, $text, $keyboard, $parse_mode);
+     $rxSendResult = telegram('sendmessage',[
+         'chat_id' => $chat_id,
+@@ -3559,6 +3817,12 @@
+  function deletemessage($chat_id, $message_id){
+   $message_id = (int) $message_id;
+   if ($message_id <= 0) return ['ok' => false, 'description' => 'message_id missing'];
++  // Button press: "delete the screen, then send a reply" is turned into "edit the screen".
++  // The delete is postponed; it is cancelled when the reply edits the screen, and still runs
++  // (before any other message is sent, or at the end of the request) when nothing replaces it.
++  if (function_exists('rx_cb_defer_delete') && rx_cb_defer_delete($chat_id, $message_id)) {
++      return ['ok' => true, 'result' => true, '_rx_deferred' => true];
++  }
+   $rxDeleteResult = telegram('deletemessage', [
+ 'chat_id' => $chat_id,
+ 'message_id' => $message_id,
+--- /dev/null
++++ b/src/Telegram/Navigation/BuyBack.php
+@@ -0,0 +1,98 @@
++<?php
++
++namespace Faoxima\Telegram\Navigation;
++
++use PDO;
++
++/**
++ * Single place that decides where a "back" button inside the purchase wizard must go.
++ *
++ * Wizard order (steps that do not apply are skipped):
++ *   [name prompt] -> location list -> [month list] -> [category list] -> product list -> confirm screen
++ *
++ * Only callbacks that the purchase router already understands are returned, so no new routes are needed:
++ *   backuser / buyback / buybacktow / location_{code} / productmonth_{n} / categorynames_{id}
++ */
++final class BuyBack
++{
++    public static function activePanelCount(PDO $pdo): int
++    {
++        try {
++            return (int) $pdo->query("SELECT COUNT(*) FROM marzban_panel WHERE status = 'active'")->fetchColumn();
++        } catch (\Throwable $e) {
++            return 2;
++        }
++    }
++
++    /**
++     * Back target of the step that FOLLOWS the location list (month / category / product list).
++     * With several panels that is the location list. With one panel the location list is skipped,
++     * so go to the name prompt (when it is enabled) or to the main menu.
++     */
++    public static function locationStep(PDO $pdo, bool $statusnote): string
++    {
++        if (self::activePanelCount($pdo) <= 1) {
++            return $statusnote ? 'buyback' : 'backuser';
++        }
++        return 'buybacktow';
++    }
++
++    /** Callback that shows again the first list that follows the location choice for this panel. */
++    public static function panelStep(PDO $pdo, $panel): string
++    {
++        if (self::activePanelCount($pdo) <= 1 || !is_array($panel) || empty($panel['code_panel'])) {
++            return 'buybacktow';
++        }
++        return 'location_' . $panel['code_panel'];
++    }
++
++    /** Callback that shows again the category list (also when a month was chosen before the category). */
++    public static function categoryStep(PDO $pdo, $panel, $userdate): string
++    {
++        $monthFirst = is_array($panel) && !empty($panel['name_panel'])
++            && \Faoxima\Services\Panels\PanelFeatures::panel_feature_enabled($panel['name_panel'], 'categorytime');
++        if ($monthFirst && is_array($userdate) && isset($userdate['monthproduct']) && preg_match('/^\w+$/', (string) $userdate['monthproduct'])) {
++            return 'productmonth_' . $userdate['monthproduct'];
++        }
++        return self::panelStep($pdo, $panel);
++    }
++
++    /** Remember which callback re-renders the product list, so the confirm screen can go back to it. */
++    public static function rememberList($from_id, &$user, string $callback): void
++    {
++        if (strlen($callback) > 60) {
++            return;
++        }
++        \Faoxima\Telegram\Conversation\ConversationData::rx_write_conversation_data($from_id, $user, 'save', 'list_cb', $callback);
++    }
++
++    /** Turn the "backuser" button of a keyboard (JSON) into a "previous step" button. */
++    public static function retarget($keyboardJson, ?string $callback, string $label)
++    {
++        if (!is_string($callback) || $callback === '' || !is_string($keyboardJson)) {
++            return $keyboardJson;
++        }
++        $kb = json_decode($keyboardJson, true);
++        if (!is_array($kb) || !isset($kb['inline_keyboard']) || !is_array($kb['inline_keyboard'])) {
++            return $keyboardJson;
++        }
++        $changed = false;
++        foreach ($kb['inline_keyboard'] as &$row) {
++            if (!is_array($row)) {
++                continue;
++            }
++            foreach ($row as &$btn) {
++                if (is_array($btn) && ($btn['callback_data'] ?? null) === 'backuser') {
++                    $btn['callback_data'] = $callback;
++                    if ($label !== '') {
++                        $btn['text'] = $label;
++                    }
++                    $changed = true;
++                }
++            }
++            unset($btn);
++        }
++        unset($row);
++        return $changed ? json_encode($kb, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : $keyboardJson;
++    }
++}
